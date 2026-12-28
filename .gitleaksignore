@@ -1,0 +1,2 @@
+# Synthetic JWT signing key in CatalogAndOutboxIntegrationTest.
+750f3e88640880183a427b3fe3bf829681338d96:backend/src/test/java/me/ifmo/backend/security/CatalogAndOutboxIntegrationTest.java:generic-api-key:70
