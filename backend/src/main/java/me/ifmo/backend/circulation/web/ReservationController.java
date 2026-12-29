@@ -28,7 +28,7 @@ public class ReservationController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create a reservation")
+    @Operation(summary = "Create a reservation", description = "The branch and its library must both be ACTIVE.")
     public ReservationResponse create(@AuthenticationPrincipal UserDetails userDetails, @Valid @RequestBody CreateReservationRequest request) {
         return service.create(Long.valueOf(userDetails.getUsername()), request);
     }
