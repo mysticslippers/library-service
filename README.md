@@ -240,6 +240,14 @@ ends. Requests for the same reader check limits and duplicate reservations in
 sequence, including requests made by different staff or in different branches.
 Different readers using different copies can create reservations independently.
 
+New reservations and loans, including pickup of a reserved copy, require both
+the branch and its parent library to be `ACTIVE`. After locking the reader and
+before selecting a copy, the service takes shared locks on both rows until commit.
+If a concurrent status change commits first, the request sees the new status.
+An inactive branch or library yields `422 BUSINESS_RULE_VIOLATION`. A missing
+branch yields `404 RESOURCE_NOT_FOUND`. Readers can still cancel reservations
+and staff can still record returns during a suspension.
+
 Commands that compete for a copy lock its database row before checking availability,
 branch or active operations. Creation keeps the reader lock first; transitions of
 existing loans/reservations read only the copy ID before locking copy, then the
