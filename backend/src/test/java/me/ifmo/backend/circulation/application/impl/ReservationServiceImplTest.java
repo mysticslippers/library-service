@@ -31,7 +31,6 @@ import me.ifmo.backend.shared.exceptions.ResourceInUseException;
 import me.ifmo.backend.catalog.mapper.MaterialMapper;
 import me.ifmo.backend.circulation.mapper.ReservationMapper;
 import me.ifmo.backend.circulation.integration.ReservationEventPublisher;
-import me.ifmo.backend.library.persistence.BranchRepository;
 import me.ifmo.backend.fine.persistence.FineRepository;
 import me.ifmo.backend.library.persistence.LibraryRuleRepository;
 import me.ifmo.backend.circulation.persistence.LoanRepository;
@@ -89,8 +88,6 @@ class ReservationServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private MaterialRepository materialRepository;
-    @Mock
-    private BranchRepository branchRepository;
     @Mock
     private MaterialCopyRepository materialCopyRepository;
     @Mock
@@ -194,7 +191,7 @@ class ReservationServiceImplTest {
         when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
         allowReservations(user);
         when(materialRepository.findById(MATERIAL_ID)).thenReturn(Optional.of(material));
-        when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
+        when(circulationLocks.activeBranch(BRANCH_ID)).thenReturn(branch);
         when(libraryRuleRepository.findActualByBranchIdAndStatus(
                 eq(BRANCH_ID), eq(LibraryRuleStatus.ACTIVE), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(rule));
@@ -271,7 +268,7 @@ class ReservationServiceImplTest {
         when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
         allowReservations(user);
         when(materialRepository.findById(MATERIAL_ID)).thenReturn(Optional.of(material));
-        when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
+        when(circulationLocks.activeBranch(BRANCH_ID)).thenReturn(branch);
         when(libraryRuleRepository.findActualByBranchIdAndStatus(
                 eq(BRANCH_ID), eq(LibraryRuleStatus.ACTIVE), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(libraryRule()));
