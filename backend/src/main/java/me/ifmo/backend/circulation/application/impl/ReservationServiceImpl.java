@@ -41,7 +41,6 @@ import me.ifmo.backend.circulation.web.response.ReservationResponse;
 import me.ifmo.backend.shared.web.response.PageResponse;
 import me.ifmo.backend.library.domain.Branch;
 import me.ifmo.backend.library.domain.LibraryRule;
-import me.ifmo.backend.library.domain.enums.BranchStatus;
 import me.ifmo.backend.library.domain.enums.LibraryRuleStatus;
 import me.ifmo.backend.shared.exceptions.BusinessRuleException;
 import me.ifmo.backend.shared.exceptions.ResourceInUseException;
@@ -51,7 +50,6 @@ import me.ifmo.backend.shared.observability.LoggableOperation;
 import me.ifmo.backend.catalog.mapper.MaterialMapper;
 import me.ifmo.backend.circulation.mapper.ReservationMapper;
 import me.ifmo.backend.circulation.integration.ReservationEventPublisher;
-import me.ifmo.backend.library.persistence.BranchRepository;
 import me.ifmo.backend.library.persistence.LibraryRuleRepository;
 import me.ifmo.backend.circulation.application.ReservationService;
 import org.springframework.data.domain.Page;
@@ -77,7 +75,6 @@ public class ReservationServiceImpl implements ReservationService {
     private final ReservationRepository repository;
     private final UserRepository userRepository;
     private final MaterialRepository materialRepository;
-    private final BranchRepository branchRepository;
     private final MaterialCopyRepository materialCopyRepository;
     private final LibraryRuleRepository libraryRuleRepository;
     private final MaterialAuthorRepository materialAuthorRepository;
@@ -221,11 +218,7 @@ public class ReservationServiceImpl implements ReservationService {
         if (material.getStatus() != MaterialStatus.ACTIVE)
             throw new BusinessRuleException("Reservation can be created only for active material");
 
-        Branch branch = branchRepository.findById(request.branchId()).orElseThrow(
-                () -> new ResourceNotFoundException("Branch with id '%s' not found".formatted(request.branchId())));
-
-        if (branch.getStatus() != BranchStatus.ACTIVE)
-            throw new BusinessRuleException("Reservation can be created only for active branch");
+        Branch branch = circulationLocks.activeBranch(request.branchId());
 
         LibraryRule rule = getActualRule(branch.getId());
 
