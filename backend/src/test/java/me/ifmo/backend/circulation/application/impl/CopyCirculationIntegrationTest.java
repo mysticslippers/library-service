@@ -24,10 +24,12 @@ import me.ifmo.backend.circulation.web.request.ReturnLoanRequest;
 import me.ifmo.backend.circulation.web.request.RenewLoanRequest;
 import me.ifmo.backend.circulation.web.response.LoanResponse;
 import me.ifmo.backend.circulation.web.response.ReservationResponse;
+import me.ifmo.backend.library.domain.enums.LibraryStatus;
 import me.ifmo.backend.library.mapper.BranchAddressJsonMapper;
 import me.ifmo.backend.library.mapper.BranchMapperImpl;
 import me.ifmo.backend.library.mapper.LibraryMapperImpl;
 import me.ifmo.backend.shared.exceptions.ApiException;
+import me.ifmo.backend.shared.exceptions.BusinessRuleException;
 import me.ifmo.backend.shared.exceptions.ResourceNotFoundException;
 import me.ifmo.backend.user.mapper.RoleMapperImpl;
 import me.ifmo.backend.user.mapper.UserMapperImpl;
@@ -146,6 +148,67 @@ class CopyCirculationIntegrationTest {
         assertSuccess(result.second());
         assertState(f.copy(), "LOANED", 0, 1);
         assertState(other, "RESERVED", 1, 0);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = LibraryStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void inactiveLibraryPreventsAutomaticReservationAndPickup(LibraryStatus status) {
+        Fixture f = fixture();
+        long reservation = ready(f);
+        Book available = copy(f.copy().material(), f.branch());
+        setLibraryStatus(f, status);
+
+        assertThatThrownBy(() -> reserveAutomatically(f, f.otherReader())).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> issueReserved(f, reservation)).isInstanceOf(BusinessRuleException.class);
+        assertState(available, "AVAILABLE", 0, 0);
+        assertState(f.copy(), "RESERVED", 1, 0);
+        assertThat(reservationStatus(reservation)).isEqualTo("READY_FOR_PICKUP");
+    }
+
+    @Test
+    void suspensionAllowsReturnAndCancellationAndReactivationRestoresCirculation() {
+        Fixture f = fixture();
+        long reservation = ready(f);
+        Book other = book(f.otherBranch());
+        long loan = ((LoanResponse) claim("LOAN", f, f.otherReader(), other)).id();
+        setLibraryStatus(f, LibraryStatus.SUSPENDED);
+
+        reservations.cancelByUser(f.reader(), reservation, new CancelReservationRequest("Changed plans"));
+        loans.returnLoan(f.staff(), loan, new ReturnLoanRequest(null, null));
+        assertState(f.copy(), "AVAILABLE", 0, 0);
+        assertState(other, "AVAILABLE", 0, 0);
+
+        setLibraryStatus(f, LibraryStatus.ACTIVE);
+        reserve(f, f.reader(), f.copy());
+        claim("LOAN", f, f.otherReader(), other);
+        assertState(f.copy(), "RESERVED", 1, 0);
+        assertState(other, "LOANED", 0, 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RESERVE,true", "RESERVE,false", "LOAN,true", "LOAN,false"})
+    void librarySuspensionAndCreationRespectCommitOrder(String operation, boolean suspendFirst) throws Exception {
+        Fixture f = fixture();
+        Supplier<?> suspend = () -> setLibraryStatus(f, LibraryStatus.SUSPENDED);
+        Supplier<?> create = () -> claim(operation, f, f.reader(), f.copy());
+        Outcomes result = overlap(suspendFirst ? suspend : create, suspendFirst ? create : suspend, true, false);
+
+        assertSuccess(result.first());
+        if (suspendFirst) {
+            assertThat(result.second().error()).isInstanceOf(BusinessRuleException.class);
+            assertState(f.copy(), "AVAILABLE", 0, 0);
+        } else {
+            assertSuccess(result.second());
+            boolean loan = operation.equals("LOAN");
+            assertState(f.copy(), loan ? "LOANED" : "RESERVED", loan ? 0 : 1, loan ? 1 : 0);
+        }
+    }
+
+    private int setLibraryStatus(Fixture f, LibraryStatus status) {
+        return jdbc.update("""
+                UPDATE libraries SET status = CAST(? AS library_status)
+                WHERE id = (SELECT library_id FROM branches WHERE id = ?)
+                """, status.name(), f.branch());
     }
 
     @ParameterizedTest
