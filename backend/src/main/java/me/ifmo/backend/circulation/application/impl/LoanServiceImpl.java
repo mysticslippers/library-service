@@ -36,7 +36,6 @@ import me.ifmo.backend.circulation.web.response.LoanResponse;
 import me.ifmo.backend.shared.web.response.PageResponse;
 import me.ifmo.backend.library.domain.Branch;
 import me.ifmo.backend.library.domain.LibraryRule;
-import me.ifmo.backend.library.domain.enums.BranchStatus;
 import me.ifmo.backend.library.domain.enums.LibraryRuleStatus;
 import me.ifmo.backend.shared.exceptions.BusinessRuleException;
 import me.ifmo.backend.shared.exceptions.DuplicateResourceException;
@@ -45,7 +44,6 @@ import me.ifmo.backend.shared.exceptions.ResourceNotFoundException;
 import me.ifmo.backend.shared.cache.InvalidateCatalogSearch;
 import me.ifmo.backend.shared.observability.LoggableOperation;
 import me.ifmo.backend.circulation.mapper.LoanMapper;
-import me.ifmo.backend.library.persistence.BranchRepository;
 import me.ifmo.backend.library.persistence.LibraryRuleRepository;
 import me.ifmo.backend.circulation.application.LoanService;
 import org.springframework.data.domain.Page;
@@ -69,7 +67,6 @@ public class LoanServiceImpl implements LoanService {
     private final LoanRepository repository;
     private final UserRepository userRepository;
     private final MaterialCopyRepository materialCopyRepository;
-    private final BranchRepository branchRepository;
     private final ReservationRepository reservationRepository;
     private final LibraryRuleRepository libraryRuleRepository;
     private final UserBlockRepository userBlockRepository;
@@ -165,11 +162,7 @@ public class LoanServiceImpl implements LoanService {
         User issuedByUser = findUser(request.issuedByUserId(), "Issued by user");
         validateUserCanBorrow(user);
 
-        Branch branch = branchRepository.findById(request.branchId()).orElseThrow(
-                () -> new ResourceNotFoundException("Branch with id '%s' not found".formatted(request.branchId())));
-
-        if (branch.getStatus() != BranchStatus.ACTIVE)
-            throw new BusinessRuleException("Loan can be created only in active branch");
+        Branch branch = circulationLocks.activeBranch(request.branchId());
 
         MaterialCopy copy = materialCopyRepository.findByIdForUpdate(request.copyId()).orElseThrow(
                 () -> new ResourceNotFoundException("Material copy with id '%s' not found".formatted(request.copyId())));
