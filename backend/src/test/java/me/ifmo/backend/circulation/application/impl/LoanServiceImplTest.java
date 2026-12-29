@@ -29,7 +29,6 @@ import me.ifmo.backend.user.domain.enums.UserBlockStatus;
 import me.ifmo.backend.user.domain.enums.UserStatus;
 import me.ifmo.backend.shared.exceptions.BusinessRuleException;
 import me.ifmo.backend.circulation.mapper.LoanMapper;
-import me.ifmo.backend.library.persistence.BranchRepository;
 import me.ifmo.backend.fine.persistence.FineRepository;
 import me.ifmo.backend.library.persistence.LibraryRuleRepository;
 import me.ifmo.backend.circulation.persistence.LoanRepository;
@@ -81,8 +80,6 @@ class LoanServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private MaterialCopyRepository materialCopyRepository;
-    @Mock
-    private BranchRepository branchRepository;
     @Mock
     private ReservationRepository reservationRepository;
     @Mock
@@ -136,7 +133,7 @@ class LoanServiceImplTest {
         when(userRepository.findByIdForUpdate(READER_ID)).thenReturn(Optional.of(reader));
         when(userRepository.findById(STAFF_ID)).thenReturn(Optional.of(staff));
         allowBorrowing(reader);
-        when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
+        when(circulationLocks.activeBranch(BRANCH_ID)).thenReturn(branch);
         when(materialCopyRepository.findByIdForUpdate(COPY_ID)).thenReturn(Optional.of(copy));
         when(loanRepository.findByCopy_IdAndStatusIn(eq(COPY_ID), anyCollection())).thenReturn(Optional.empty());
         when(libraryRuleRepository.findActualByBranchIdAndStatus(eq(BRANCH_ID), eq(LibraryRuleStatus.ACTIVE), any(LocalDateTime.class))).thenReturn(Optional.of(rule));
@@ -193,7 +190,7 @@ class LoanServiceImplTest {
         assertThatThrownBy(() -> service.create(STAFF_ID, new CreateLoanRequest(READER_ID, COPY_ID, null, BRANCH_ID, STAFF_ID, null)))
                 .isInstanceOf(BusinessRuleException.class).hasMessage("User has active block");
 
-        verify(branchRepository, never()).findById(anyLong());
+        verify(circulationLocks, never()).activeBranch(anyLong());
         verify(loanRepository, never()).save(any());
     }
 
@@ -215,7 +212,7 @@ class LoanServiceImplTest {
         when(userRepository.findByIdForUpdate(READER_ID)).thenReturn(Optional.of(reader));
         when(userRepository.findById(STAFF_ID)).thenReturn(Optional.of(staff));
         allowBorrowing(reader);
-        when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
+        when(circulationLocks.activeBranch(BRANCH_ID)).thenReturn(branch);
         when(materialCopyRepository.findByIdForUpdate(COPY_ID)).thenReturn(Optional.of(copy));
         when(loanRepository.findByCopy_IdAndStatusIn(eq(COPY_ID), anyCollection())).thenReturn(Optional.empty());
         when(libraryRuleRepository.findActualByBranchIdAndStatus(eq(BRANCH_ID), eq(LibraryRuleStatus.ACTIVE), any(LocalDateTime.class))).thenReturn(Optional.of(libraryRule()));
