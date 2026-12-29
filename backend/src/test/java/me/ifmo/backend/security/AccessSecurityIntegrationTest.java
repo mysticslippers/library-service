@@ -291,6 +291,36 @@ class AccessSecurityIntegrationTest {
         assertThat(data.state()).isEqualTo(before);
     }
 
+    @ParameterizedTest
+    @CsvSource({"libraries,INACTIVE", "libraries,SUSPENDED", "branches,DISABLED"})
+    void inactiveLibraryOrBranchRejectsReservationsAndLoansWithoutWrites(String resource, String status) throws Exception {
+        long copy = data.copy();
+        long id = resource.equals("branches") ? data.branch
+                : jdbc.queryForObject("SELECT library_id FROM branches WHERE id = ?", Long.class, data.branch);
+        perform(patch("/api/" + resource + "/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("status", status))), token(data.admin), 200);
+
+        Map<String, String> before = data.state();
+        MvcResult reservation = perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", data.reader, "materialId", data.material,
+                        "branchId", data.branch, "copyId", copy))), token(data.reader), 422);
+        MvcResult loan = perform(post("/api/loans").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", data.reader, "copyId", copy,
+                        "branchId", data.branch, "issuedByUserId", data.librarian))), token(data.librarian), 422);
+
+        assertThat(body(reservation).path("code").asText()).isEqualTo("BUSINESS_RULE_VIOLATION");
+        assertThat(body(loan).path("code").asText()).isEqualTo("BUSINESS_RULE_VIOLATION");
+        assertThat(data.state()).isEqualTo(before);
+    }
+
+    @Test
+    void missingCirculationBranchStillReturnsNotFound() throws Exception {
+        MvcResult result = perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", data.reader, "materialId", data.material,
+                        "branchId", 99999999))), token(data.reader), 404);
+        assertThat(body(result).path("code").asText()).isEqualTo("RESOURCE_NOT_FOUND");
+    }
+
     @Test
     void librarySearchAcceptsEmptyAndNonemptyQueries() throws Exception {
         for (String query : List.of("", "   ", "access", "missing")) {
